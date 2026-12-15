@@ -31,6 +31,20 @@ streamlit run app.py
 
 Version 1 puts the whole knowledge base (about 9,000 tokens) in the prompt, with no retrieval. It's the baseline the RAG version has to beat. Every answer, and every thumbs up or down, is logged to `traces/traces.jsonl` with the model, prompt version and docs version.
 
+### Run it on the web (Streamlit Community Cloud)
+
+1. Sign in at share.streamlit.io with GitHub and click **Create app**.
+2. Pick the `bhavagn/f1bot` repo, branch `main`, main file `app.py`.
+3. Under **Advanced settings**, paste the secrets:
+   ```
+   ANTHROPIC_API_KEY = "..."
+   SUPABASE_URL = "..."
+   SUPABASE_SERVICE_KEY = "..."
+   ```
+4. Deploy. Because the repo is private, the app is private to you until you invite viewers under **Share**.
+
+Run `sql/002_traces.sql` in Supabase first, so traces survive restarts. Without the Supabase keys the app still works, but traces are lost whenever it restarts. Use **Download traces** in the sidebar to get them as JSON Lines.
+
 ## Loading sources into Supabase
 
 `ingest.py` turns two kinds of source into chunks, embeds them with Voyage (`voyage-4-large`, 1024 dimensions) and saves them to the `chunks` table:

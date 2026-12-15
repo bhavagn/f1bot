@@ -7,8 +7,10 @@ baseline that the RAG version will later have to beat.
 Run it:
     streamlit run app.py
 
-Every question and answer is logged to traces/traces.jsonl, along with any
-thumbs up or down you give. That file is the raw material for error analysis.
+Every question and answer is logged, along with any thumbs up or down you
+give. Traces go to the Supabase `traces` table when SUPABASE_URL and
+SUPABASE_SERVICE_KEY are set (needed on Streamlit Cloud, which wipes local
+files on restart), otherwise to traces/traces.jsonl.
 """
 
 import hashlib
@@ -69,10 +71,35 @@ def ask(client, kb, history):
     return answer, response.usage, int((time.time() - start) * 1000)
 
 
+@st.cache_resource
+def trace_db():
+    """Supabase client for traces, or None to log to a local file."""
+    url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_KEY")
+    if not (url and key):
+        return None
+    from supabase import create_client
+    return create_client(url, key)
+
+
 def log(record):
+    db = trace_db()
+    if db:
+        db.table("traces").insert({
+            "type": record["type"], "trace_id": record["trace_id"], "record": record,
+        }).execute()
+        return
     TRACE_FILE.parent.mkdir(exist_ok=True)
     with TRACE_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def all_traces():
+    """Every logged record as JSON Lines, for the download button."""
+    db = trace_db()
+    if db:
+        rows = db.table("traces").select("record").order("id").limit(5000).execute().data
+        return "\n".join(json.dumps(r["record"], ensure_ascii=False) for r in rows)
+    return TRACE_FILE.read_text(encoding="utf-8") if TRACE_FILE.exists() else ""
 
 
 def save_feedback(trace_id, key):
@@ -99,9 +126,14 @@ kb, kb_version = load_kb()
 
 with st.sidebar:
     st.subheader("Test settings")
-    st.write(f"**Mode:** whole knowledge base in prompt")
+    st.write("**Mode:** whole knowledge base in prompt")
     st.write(f"**Model:** {MODEL}")
     st.write(f"**Prompt:** {PROMPT_VERSION}  ·  **Docs:** {kb_version}")
+    st.write("**Traces:** " + ("Supabase" if trace_db() else "local file"))
+    if not trace_db():
+        st.caption("Local traces are lost when a cloud app restarts. Add Supabase keys to keep them.")
+    st.download_button("Download traces", data=all_traces() or "", file_name="traces.jsonl",
+                       mime="application/json")
     if st.button("New chat"):
         st.session_state.messages = []
         st.rerun()
