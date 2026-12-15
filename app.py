@@ -77,6 +77,9 @@ def trace_db():
     url, key = os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_SERVICE_KEY")
     if not (url and key):
         return None
+    # Accept the URL however it was copied: with a trailing slash, or with
+    # the /rest/v1 path from the API settings page.
+    url = url.strip().rstrip("/").removesuffix("/rest/v1").rstrip("/")
     from supabase import create_client
     return create_client(url, key)
 
