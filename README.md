@@ -21,6 +21,16 @@ Evergreen docs change only when the rules do. Each new season gets its own `seas
 
 These Markdown files are the source of truth. Edit them here, not in the shared Claude Docs.
 
+## Test the bot
+
+```
+pip install -r requirements.txt
+cp .env.example .env        # add your ANTHROPIC_API_KEY
+streamlit run app.py
+```
+
+Version 1 puts the whole knowledge base (about 9,000 tokens) in the prompt, with no retrieval. It's the baseline the RAG version has to beat. Every answer, and every thumbs up or down, is logged to `traces/traces.jsonl` with the model, prompt version and docs version.
+
 ## Loading sources into Supabase
 
 `ingest.py` turns two kinds of source into chunks, embeds them with Voyage (`voyage-4-large`, 1024 dimensions) and saves them to the `chunks` table:

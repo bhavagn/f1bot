@@ -2,3 +2,5 @@ pymupdf
 voyageai
 supabase
 python-dotenv
+streamlit
+anthropic

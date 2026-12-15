@@ -4,3 +4,4 @@ __pycache__/
 chunks_preview_*.jsonl
 .obsidian/
 .DS_Store
+traces/
