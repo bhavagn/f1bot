@@ -81,12 +81,23 @@ def trace_db():
     return create_client(url, key)
 
 
+def trace_error(e):
+    """A logging problem should never break the chat. Show it in the sidebar."""
+    detail = getattr(e, "message", None) or str(e)
+    code = getattr(e, "code", None)
+    st.session_state.trace_error = f"{code}: {detail}" if code else detail
+
+
 def log(record):
     db = trace_db()
     if db:
-        db.table("traces").insert({
-            "type": record["type"], "trace_id": record["trace_id"], "record": record,
-        }).execute()
+        try:
+            db.table("traces").insert({
+                "type": record["type"], "trace_id": record["trace_id"], "record": record,
+            }).execute()
+            st.session_state.pop("trace_error", None)
+        except Exception as e:
+            trace_error(e)
         return
     TRACE_FILE.parent.mkdir(exist_ok=True)
     with TRACE_FILE.open("a", encoding="utf-8") as f:
@@ -97,7 +108,11 @@ def all_traces():
     """Every logged record as JSON Lines, for the download button."""
     db = trace_db()
     if db:
-        rows = db.table("traces").select("record").order("id").limit(5000).execute().data
+        try:
+            rows = db.table("traces").select("record").order("id").limit(5000).execute().data
+        except Exception as e:
+            trace_error(e)
+            return ""
         return "\n".join(json.dumps(r["record"], ensure_ascii=False) for r in rows)
     return TRACE_FILE.read_text(encoding="utf-8") if TRACE_FILE.exists() else ""
 
@@ -134,6 +149,10 @@ with st.sidebar:
         st.caption("Local traces are lost when a cloud app restarts. Add Supabase keys to keep them.")
     st.download_button("Download traces", data=all_traces() or "", file_name="traces.jsonl",
                        mime="application/json")
+    if st.session_state.get("trace_error"):
+        st.warning("Traces aren't being saved. Supabase said: "
+                   f"{st.session_state.trace_error}. If the table is missing, run "
+                   "sql/002_traces.sql in the Supabase SQL editor.")
     if st.button("New chat"):
         st.session_state.messages = []
         st.rerun()
