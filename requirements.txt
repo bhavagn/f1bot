@@ -1,0 +1,4 @@
+pymupdf
+voyageai
+supabase
+python-dotenv

@@ -20,3 +20,26 @@ Each file starts with front matter (`doc_type`, `season`, `audience`, `last_revi
 Evergreen docs change only when the rules do. Each new season gets its own `season-YYYY.md`.
 
 These Markdown files are the source of truth. Edit them here, not in the shared Claude Docs.
+
+## Loading sources into Supabase
+
+`ingest.py` turns two kinds of source into chunks, embeds them with Voyage (`voyage-4-large`, 1024 dimensions) and saves them to the `chunks` table:
+
+| Source | Command | Chunked by |
+| --- | --- | --- |
+| Knowledge base | `python ingest.py kb knowledge/f1` | One chunk per `##` section. Tables over 20 rows split into groups of 8, header repeated |
+| FIA Sporting Regulations | `python ingest.py fia data/2026/<file>.pdf --season 2026` | One chunk per section (e.g. B3.1), long ones split at sub-sections |
+
+Every chunk records `source_type`, `doc_type`, `season` and `chunk_version`, so the bot can filter by season and eval runs can tell which chunks they used.
+
+### Setup
+
+1. `python3 -m venv .venv && source .venv/bin/activate`
+2. `pip install -r requirements.txt`
+3. Run `sql/001_chunks.sql` in the Supabase SQL editor.
+4. Copy `.env.example` to `.env` and add your Voyage and Supabase keys.
+5. Put the latest Section B [Sporting] PDF from the FIA site in `data/2026/`.
+
+### Always dry-run first
+
+Add `--dry-run` to chunk without embedding or saving. It writes `chunks_preview_*.jsonl`. Read 10 to 15 chunks before the real run. Change a `CHUNK_VERSION` in `ingest.py` whenever you change how chunking works.
