@@ -41,6 +41,8 @@ The bot answers with free open-weight models through [OpenRouter](https://openro
 | API key | `ANTHROPIC_API_KEY` | `OPENROUTER_API_KEY` |
 | `F1BOT_MODEL` | `claude-sonnet-5-5` unless set | `google/gemma-4-31b-it:free` unless set |
 
+If the main model is busy, OpenRouter tries the fallbacks in `F1BOT_FALLBACK_MODELS` (by default Gemma 4 26B, then Nemotron 3 Ultra) within the same request, so it still counts once against the daily limit. Set `F1BOT_FALLBACK_MODELS = ""` during evals so every answer comes from the same model.
+
 Avoid `openrouter/free`: it picks a different free model for each question, sometimes one too small to answer (a 1.7B model returned nothing on the first test). Keep one pinned model while running evals. Every trace records both the model asked for and the model that actually answered.
 
 ### Run it on the web (Streamlit Community Cloud)

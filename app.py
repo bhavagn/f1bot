@@ -34,6 +34,14 @@ PROVIDER = os.getenv("F1BOT_PROVIDER", "openrouter").strip().lower()
 DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "openrouter": "google/gemma-4-31b-it:free"}
 API_KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
 MODEL = os.getenv("F1BOT_MODEL") or DEFAULT_MODELS.get(PROVIDER, "")
+# OpenRouter only: models to try, in order, when the main one is busy. It's
+# still one request against the daily limit. Set F1BOT_FALLBACK_MODELS to ""
+# to turn fallbacks off, e.g. during evals where every answer must come from
+# the same model. Each trace records the model that actually answered.
+FALLBACK_MODELS = [m.strip() for m in os.getenv(
+    "F1BOT_FALLBACK_MODELS",
+    "google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free",
+).split(",") if m.strip() and m.strip() != MODEL]
 # Open models often "think" before answering and those tokens count too,
 # so they get a bigger budget.
 MAX_TOKENS = 1024 if PROVIDER == "anthropic" else 4096
@@ -99,6 +107,7 @@ def ask(kb, history):
             model=MODEL,
             max_tokens=MAX_TOKENS,
             messages=[{"role": "system", "content": system}] + chat,
+            extra_body={"models": [MODEL] + FALLBACK_MODELS} if FALLBACK_MODELS else None,
         )
         choice = response.choices[0]
         answer = (choice.message.content or "").strip()
@@ -197,6 +206,8 @@ with st.sidebar:
     st.write("**Mode:** whole knowledge base in prompt")
     st.write(f"**Provider:** {PROVIDER}")
     st.write(f"**Model:** {MODEL}")
+    if PROVIDER == "openrouter":
+        st.caption("Fallbacks if busy: " + (", ".join(FALLBACK_MODELS) or "off"))
     if MODEL == "openrouter/free":
         st.caption("openrouter/free picks a different free model per question. "
                    "Pin one model with F1BOT_MODEL before running evals.")
@@ -236,9 +247,14 @@ if question := st.chat_input("e.g. How does qualifying work?"):
                 answer, model_used, tokens, latency_ms = ask(kb, st.session_state.messages)
             except Exception as e:  # show API problems in the page, not a stack trace
                 st.session_state.messages.pop()
-                if "429" in str(e):
-                    st.error("Rate limit reached. Free OpenRouter models allow a limited "
-                             f"number of requests per minute and per day. Details: {e}")
+                text = str(e)
+                if "429" in text and "per-day" in text.lower():
+                    st.error("You've used today's free requests on OpenRouter (50 a day). "
+                             f"They reset at 05:30 IST. Details: {e}")
+                elif "429" in text:
+                    st.error("The free model is busy right now: its provider is turning "
+                             "away requests. Wait a minute and ask again. "
+                             f"Details: {e}")
                 else:
                     st.error(f"The request failed: {e}")
                 st.stop()
