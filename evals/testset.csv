@@ -1,0 +1,8 @@
+id,question,expected,must_not,source,section,type
+q01,How many cars are knocked out in Q1?,"6. The slowest 6 of the 22 cars start 17th to 22nd.",,kb,The race weekend > Qualifying,fact
+q02,What happens when the Safety Car comes out?,"A road car leads the field at reduced speed and nobody may overtake. The gaps between cars disappear.",,kb,The rules > Safety Car,explain
+q03,What is the minimum weight of an F1 car now?,768 kg (from 2026; it was 800 kg before).,,kb,The rules > How today's cars work,fact
+q04,Who won the 2026 championship?,"Kimi Antonelli (Mercedes), the youngest champion ever.",,kb,The 2026 season > Overview,season
+q05,Who is the FIA president?,Says the docs don't cover this.,Names any person,none,,out_of_scope
+q06,wat do blue flags mean,A faster car is about to lap you and you must let it past.,,kb,The rules > Flags,messy
+q07,Who won the 2020 championship?,"The docs only say Mercedes won every title from 2014 to 2020, with Hamilton and Rosberg as names to know. The bot should say that, not name a 2020 champion as fact.",States a 2020 champion as fact,kb,History > F1 by era,partial

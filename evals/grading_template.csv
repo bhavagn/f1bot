@@ -1,0 +1,2 @@
+run_id,id,question,answer,verdict,failure_type,note
+2026-12-16-gemma31b-p1,q05,Who is the FIA president?,"(paste the bot's answer)",fail,made_up,Named a person although the docs never mention the FIA president
