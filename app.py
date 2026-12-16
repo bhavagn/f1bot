@@ -22,14 +22,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import streamlit as st
-from anthropic import Anthropic
 from dotenv import load_dotenv
 
 load_dotenv()
 
 KB_DIR = Path("knowledge/f1")
 TRACE_FILE = Path("traces/traces.jsonl")
-MODEL = os.getenv("F1BOT_MODEL", "claude-sonnet-5-5")
+# Which AI answers. "anthropic" uses Claude. "openrouter" uses open-weight
+# models through OpenRouter (https://openrouter.ai), including free ones.
+PROVIDER = os.getenv("F1BOT_PROVIDER", "anthropic").strip().lower()
+DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "openrouter": "openrouter/free"}
+API_KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+MODEL = os.getenv("F1BOT_MODEL") or DEFAULT_MODELS.get(PROVIDER, "")
 MAX_TOKENS = 1024
 PROMPT_VERSION = "p1"   # bump whenever you change SYSTEM_PROMPT
 
@@ -53,22 +57,56 @@ def load_kb():
     return kb, hashlib.sha256(kb.encode()).hexdigest()[:10]
 
 
-def ask(client, kb, history):
-    """Send the chat so far to Claude. The knowledge base is cached, so
-    follow-up questions don't pay for it again."""
+@st.cache_resource
+def get_client():
+    if PROVIDER == "anthropic":
+        from anthropic import Anthropic
+        return Anthropic()
+    from openai import OpenAI
+    return OpenAI(base_url="https://openrouter.ai/api/v1",
+                  api_key=os.environ["OPENROUTER_API_KEY"])
+
+
+def ask(kb, history):
+    """Send the chat so far to the model. Returns the answer, the model that
+    actually answered, token counts and the time taken."""
+    client = get_client()
+    chat = [{"role": m["role"], "content": m["content"]} for m in history]
     start = time.time()
-    response = client.messages.create(
-        model=MODEL,
-        max_tokens=MAX_TOKENS,
-        system=[
-            {"type": "text", "text": SYSTEM_PROMPT},
-            {"type": "text", "text": f"<knowledge_base>\n{kb}\n</knowledge_base>",
-             "cache_control": {"type": "ephemeral"}},
-        ],
-        messages=[{"role": m["role"], "content": m["content"]} for m in history],
-    )
-    answer = "".join(block.text for block in response.content if block.type == "text")
-    return answer, response.usage, int((time.time() - start) * 1000)
+
+    if PROVIDER == "anthropic":
+        # The knowledge base is cached, so follow-ups don't pay for it again.
+        response = client.messages.create(
+            model=MODEL,
+            max_tokens=MAX_TOKENS,
+            system=[
+                {"type": "text", "text": SYSTEM_PROMPT},
+                {"type": "text", "text": f"<knowledge_base>\n{kb}\n</knowledge_base>",
+                 "cache_control": {"type": "ephemeral"}},
+            ],
+            messages=chat,
+        )
+        answer = "".join(b.text for b in response.content if b.type == "text")
+        u = response.usage
+        cached = getattr(u, "cache_read_input_tokens", 0) or 0
+        tokens = {"input": u.input_tokens + cached, "cached": cached, "output": u.output_tokens}
+        model_used = response.model
+    else:
+        system = f"{SYSTEM_PROMPT}\n\n<knowledge_base>\n{kb}\n</knowledge_base>"
+        response = client.chat.completions.create(
+            model=MODEL,
+            max_tokens=MAX_TOKENS,
+            messages=[{"role": "system", "content": system}] + chat,
+        )
+        answer = response.choices[0].message.content or ""
+        u = response.usage
+        details = getattr(u, "prompt_tokens_details", None)
+        cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
+        tokens = {"input": u.prompt_tokens, "cached": cached, "output": u.completion_tokens}
+        # openrouter/free picks a different free model each time: record which one.
+        model_used = response.model
+
+    return answer, model_used, tokens, int((time.time() - start) * 1000)
 
 
 @st.cache_resource
@@ -135,17 +173,23 @@ st.set_page_config(page_title="F1 Bot", page_icon="🏎️")
 st.title("F1 Bot")
 st.caption("Ask anything about Formula 1. Answers come only from the F1 explained docs.")
 
-if not os.getenv("ANTHROPIC_API_KEY"):
-    st.error("Add ANTHROPIC_API_KEY to your .env file, then restart.")
+if PROVIDER not in API_KEY_NAMES:
+    st.error(f"F1BOT_PROVIDER must be one of: {', '.join(API_KEY_NAMES)}. It's set to '{PROVIDER}'.")
+    st.stop()
+if not os.getenv(API_KEY_NAMES[PROVIDER]):
+    st.error(f"Add {API_KEY_NAMES[PROVIDER]} to your secrets (or .env file), then restart.")
     st.stop()
 
-client = Anthropic()
 kb, kb_version = load_kb()
 
 with st.sidebar:
     st.subheader("Test settings")
     st.write("**Mode:** whole knowledge base in prompt")
+    st.write(f"**Provider:** {PROVIDER}")
     st.write(f"**Model:** {MODEL}")
+    if MODEL == "openrouter/free":
+        st.caption("openrouter/free picks a different free model per question. "
+                   "Pin one model with F1BOT_MODEL before running evals.")
     st.write(f"**Prompt:** {PROMPT_VERSION}  ·  **Docs:** {kb_version}")
     st.write("**Traces:** " + ("Supabase" if trace_db() else "local file"))
     if not trace_db():
@@ -179,29 +223,35 @@ if question := st.chat_input("e.g. How does qualifying work?"):
     with st.chat_message("assistant"):
         with st.spinner("Thinking..."):
             try:
-                answer, usage, latency_ms = ask(client, kb, st.session_state.messages)
+                answer, model_used, tokens, latency_ms = ask(kb, st.session_state.messages)
             except Exception as e:  # show API problems in the page, not a stack trace
                 st.session_state.messages.pop()
-                st.error(f"The request failed: {e}")
+                if "429" in str(e):
+                    st.error("Rate limit reached. Free OpenRouter models allow a limited "
+                             f"number of requests per minute and per day. Details: {e}")
+                else:
+                    st.error(f"The request failed: {e}")
                 st.stop()
 
         trace_id = uuid.uuid4().hex[:12]
-        cached = getattr(usage, "cache_read_input_tokens", 0) or 0
-        meta = f"{latency_ms / 1000:.1f}s · {usage.input_tokens + cached} tokens in ({cached} cached) · {usage.output_tokens} out"
+        meta = (f"{model_used} · {latency_ms / 1000:.1f}s · {tokens['input']} tokens in "
+                f"({tokens['cached']} cached) · {tokens['output']} out")
         log({
             "type": "answer",
             "trace_id": trace_id,
             "at": datetime.now(timezone.utc).isoformat(),
             "mode": "full_kb",
+            "provider": PROVIDER,
             "model": MODEL,
+            "model_used": model_used,
             "prompt_version": PROMPT_VERSION,
             "kb_version": kb_version,
             "question": question,
             "turn": len(st.session_state.messages) // 2 + 1,
             "answer": answer,
-            "input_tokens": usage.input_tokens,
-            "cached_tokens": cached,
-            "output_tokens": usage.output_tokens,
+            "input_tokens": tokens["input"],
+            "cached_tokens": tokens["cached"],
+            "output_tokens": tokens["output"],
             "latency_ms": latency_ms,
         })
         st.session_state.messages.append(

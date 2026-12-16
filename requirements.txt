@@ -4,3 +4,4 @@ supabase
 python-dotenv
 streamlit
 anthropic
+openai

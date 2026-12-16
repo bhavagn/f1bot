@@ -31,6 +31,18 @@ streamlit run app.py
 
 Version 1 puts the whole knowledge base (about 9,000 tokens) in the prompt, with no retrieval. It's the baseline the RAG version has to beat. Every answer, and every thumbs up or down, is logged to `traces/traces.jsonl` with the model, prompt version and docs version.
 
+### Choosing the model
+
+The bot can answer with Claude or with open-weight models through [OpenRouter](https://openrouter.ai). Set these secrets:
+
+| Setting | Claude (default) | Open-weight via OpenRouter |
+| --- | --- | --- |
+| `F1BOT_PROVIDER` | `anthropic` | `openrouter` |
+| API key | `ANTHROPIC_API_KEY` | `OPENROUTER_API_KEY` |
+| `F1BOT_MODEL` | `claude-sonnet-5-5` unless set | `openrouter/free` unless set |
+
+`openrouter/free` picks a different free model for each question, so set `F1BOT_MODEL` to one model ID ending in `:free` before running evals. Every trace records both the model asked for and the model that actually answered.
+
 ### Run it on the web (Streamlit Community Cloud)
 
 1. Sign in at share.streamlit.io with GitHub and click **Create app**.
