@@ -28,9 +28,9 @@ load_dotenv()
 
 KB_DIR = Path("knowledge/f1")
 TRACE_FILE = Path("traces/traces.jsonl")
-# Which AI answers. "anthropic" uses Claude. "openrouter" uses open-weight
-# models through OpenRouter (https://openrouter.ai), including free ones.
-PROVIDER = os.getenv("F1BOT_PROVIDER", "anthropic").strip().lower()
+# Which AI answers. "openrouter" (default) uses free open-weight models through
+# OpenRouter (https://openrouter.ai). "anthropic" uses Claude, which is paid.
+PROVIDER = os.getenv("F1BOT_PROVIDER", "openrouter").strip().lower()
 DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "openrouter": "openrouter/free"}
 API_KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
 MODEL = os.getenv("F1BOT_MODEL") or DEFAULT_MODELS.get(PROVIDER, "")

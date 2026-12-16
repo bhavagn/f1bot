@@ -33,11 +33,11 @@ Version 1 puts the whole knowledge base (about 9,000 tokens) in the prompt, with
 
 ### Choosing the model
 
-The bot can answer with Claude or with open-weight models through [OpenRouter](https://openrouter.ai). Set these secrets:
+The bot answers with free open-weight models through [OpenRouter](https://openrouter.ai) by default. Free models allow 50 requests a day with no card on file. Claude is available too, but it's paid. Set these secrets:
 
-| Setting | Claude (default) | Open-weight via OpenRouter |
+| Setting | Claude (paid) | Open-weight via OpenRouter (free) |
 | --- | --- | --- |
-| `F1BOT_PROVIDER` | `anthropic` | `openrouter` |
+| `F1BOT_PROVIDER` | `anthropic` | `openrouter` (default) |
 | API key | `ANTHROPIC_API_KEY` | `OPENROUTER_API_KEY` |
 | `F1BOT_MODEL` | `claude-sonnet-5-5` unless set | `openrouter/free` unless set |
 
