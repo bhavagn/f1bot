@@ -31,10 +31,12 @@ TRACE_FILE = Path("traces/traces.jsonl")
 # Which AI answers. "openrouter" (default) uses free open-weight models through
 # OpenRouter (https://openrouter.ai). "anthropic" uses Claude, which is paid.
 PROVIDER = os.getenv("F1BOT_PROVIDER", "openrouter").strip().lower()
-DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "openrouter": "openrouter/free"}
+DEFAULT_MODELS = {"anthropic": "claude-sonnet-5-5", "openrouter": "google/gemma-4-31b-it:free"}
 API_KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
 MODEL = os.getenv("F1BOT_MODEL") or DEFAULT_MODELS.get(PROVIDER, "")
-MAX_TOKENS = 1024
+# Open models often "think" before answering and those tokens count too,
+# so they get a bigger budget.
+MAX_TOKENS = 1024 if PROVIDER == "anthropic" else 4096
 PROMPT_VERSION = "p1"   # bump whenever you change SYSTEM_PROMPT
 
 SYSTEM_PROMPT = """You are F1 Bot. You answer questions about Formula 1 for beginners.
@@ -98,7 +100,15 @@ def ask(kb, history):
             max_tokens=MAX_TOKENS,
             messages=[{"role": "system", "content": system}] + chat,
         )
-        answer = response.choices[0].message.content or ""
+        choice = response.choices[0]
+        answer = (choice.message.content or "").strip()
+        if not answer:
+            # Say why the reply is empty instead of showing a blank message.
+            ran_out = choice.finish_reason == "length"
+            answer = ("*[No answer. The model used its whole token budget "
+                      f"({MAX_TOKENS}) without writing a reply.]*" if ran_out else
+                      f"*[No answer. The model returned an empty reply "
+                      f"(finish reason: {choice.finish_reason}).]*")
         u = response.usage
         details = getattr(u, "prompt_tokens_details", None)
         cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
